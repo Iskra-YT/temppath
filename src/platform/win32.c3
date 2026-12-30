@@ -98,3 +98,44 @@ fn void release_lock() @feat(WIN32)
 		lock_handle = null;
 	}
 }
+
+extern fn Win32_BOOL createHardLinkW(WString new_file, WString existing_file, void* attrs) @cname("CreateHardLinkW") @feat(WIN32);
+
+fn void? create_hardlink(Path new_path, Path old_path) @feat(WIN32) => @pool()
+{
+	WString? new_w = ((String)new_path).to_temp_wstring();
+	WString? old_w = ((String)old_path).to_temp_wstring();
+	if (catch new_w) return err::IO_ERROR~;
+	if (catch old_w) return err::IO_ERROR~;
+	if (createHardLinkW(new_w, old_w, null)) return;
+	Win32_DWORD err_code = win32::getLastError();
+	switch (err_code)
+	{
+		case win32::ERROR_ALREADY_EXISTS: return io::ALREADY_EXISTS~;
+		case win32::ERROR_FILE_NOT_FOUND:
+		case win32::ERROR_PATH_NOT_FOUND: return io::FILE_NOT_FOUND~;
+		case win32::ERROR_ACCESS_DENIED: return io::NO_PERMISSION~;
+		case win32::ERROR_NOT_SAME_DEVICE: return io::UNSUPPORTED_OPERATION~;
+		default: return io::GENERAL_ERROR~;
+	}
+}
+
+fn bool same_file(Path a, Path b) @feat(WIN32) => @pool()
+{
+	WString? aw = ((String)a).to_temp_wstring();
+	WString? bw = ((String)b).to_temp_wstring();
+	if (catch aw) return false;
+	if (catch bw) return false;
+	Win32_HANDLE ha = win32::createFileW(aw, 0, win32::FILE_SHARE_READ | win32::FILE_SHARE_WRITE | win32::FILE_SHARE_DELETE, null, win32::OPEN_EXISTING, win32::FILE_ATTRIBUTE_NORMAL, null);
+	if (ha == win32::INVALID_HANDLE_VALUE) return false;
+	defer (void)win32::closeHandle(ha);
+	Win32_HANDLE hb = win32::createFileW(bw, 0, win32::FILE_SHARE_READ | win32::FILE_SHARE_WRITE | win32::FILE_SHARE_DELETE, null, win32::OPEN_EXISTING, win32::FILE_ATTRIBUTE_NORMAL, null);
+	if (hb == win32::INVALID_HANDLE_VALUE) return false;
+	defer (void)win32::closeHandle(hb);
+	Win32_BY_HANDLE_FILE_INFORMATION ia;
+	Win32_BY_HANDLE_FILE_INFORMATION ib;
+	if (!win32::getFileInformationByHandle(ha, &ia)) return false;
+	if (!win32::getFileInformationByHandle(hb, &ib)) return false;
+	return ia.dwVolumeSerialNumber == ib.dwVolumeSerialNumber && ia.nFileIndexHigh == ib.nFileIndexHigh && ia.nFileIndexLow == ib.nFileIndexLow;
+}
+

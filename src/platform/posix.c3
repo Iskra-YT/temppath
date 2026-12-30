@@ -9,6 +9,7 @@ import std::os::posix;
 import temppath::err;
 
 extern fn CInt posix_open(ZString path, CInt flags, CInt mode) @cname("open") @feat(!WIN32);
+extern fn CInt posix_link(ZString oldpath, ZString newpath) @cname("link") @feat(!WIN32);
 extern fn CInt flock(CInt fd, CInt operation) @feat(!WIN32);
 
 const CInt O_WRONLY = 1;
@@ -80,3 +81,28 @@ fn void release_lock() @feat(!WIN32)
 		lock_fd = -1;
 	}
 }
+
+fn void? create_hardlink(Path new_path, Path old_path) @feat(!WIN32) => @pool()
+{
+	if (posix_link(((String)old_path).zstr_tcopy(), ((String)new_path).zstr_tcopy()) != 0)
+	{
+		switch (libc::errno())
+		{
+			case EEXIST: return io::ALREADY_EXISTS~;
+			case ENOENT: return io::FILE_NOT_FOUND~;
+			case EACCES: case EPERM: case EROFS: return io::NO_PERMISSION~;
+			case EXDEV: return io::UNSUPPORTED_OPERATION~;
+			default: return io::GENERAL_ERROR~;
+		}
+	}
+}
+
+fn bool same_file(Path a, Path b) @feat(!WIN32) => @pool()
+{
+	Stat sa;
+	Stat sb;
+	if (libc::lstat(((String)a).zstr_tcopy(), &sa) != 0) return false;
+	if (libc::lstat(((String)b).zstr_tcopy(), &sb) != 0) return false;
+	return sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
+}
+

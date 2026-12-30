@@ -20,6 +20,7 @@ struct Context
 	String root;
 	String state_dir;
 	String state_path;
+	bool no_hardlinks;
 }
 
 fn Context context()
@@ -28,6 +29,7 @@ fn Context context()
 		.root = platform::root_dir(mem),
 		.state_dir = platform::state_dir(mem),
 		.state_path = platform::state_file(mem),
+		.no_hardlinks = false,
 	};
 }
 
@@ -152,6 +154,8 @@ fn int cmd_init(Context* ctx, String config_file)
 	{
 		state = environment::new_state(mem);
 	}
+	// CLI flag overrides stored preference for this environment.
+	if (ctx.no_hardlinks) state.allow_hardlinks = false;
 
 	// Parse and resolve the whole configuration before modifying any symlinks.
 	List{config::LinkSpec} resolved;
@@ -201,18 +205,20 @@ fn int cmd_init(Context* ctx, String config_file)
 	created.init(mem);
 	foreach (spec : resolved)
 	{
-		if (catch e = symlink::create(ctx.root, spec.name, spec.value))
+		String? kind = symlink::create(ctx.root, spec.name, spec.value, state.allow_hardlinks);
+		if (catch e = kind)
 		{
 			print_fault_detail(spec.name, e);
 			// Roll back links created during this init attempt.
 			foreach (done : created)
 			{
-				(void)symlink::remove_managed(ctx.root, done.name, done.value);
+				String done_kind = environment::get_kind(&state, done.name);
+				(void)symlink::remove_managed(ctx.root, done.name, done.value, done_kind);
 			}
 			return 1;
 		}
 		created.push(spec);
-		environment::set_link(&state, spec.name, spec.value);
+		environment::set_link(&state, spec.name, spec.value, kind);
 	}
 
 	state.active = true;
@@ -289,18 +295,19 @@ fn int cmd_install(Context* ctx, String program, String link_name_opt)
 		return 1;
 	}
 
-	if (catch e = symlink::create(ctx.root, name, target))
+	String? kind = symlink::create(ctx.root, name, target, state.allow_hardlinks);
+	if (catch e = kind)
 	{
 		print_fault_detail(name, e);
 		return 1;
 	}
-	environment::set_link(&state, name, target);
+	environment::set_link(&state, name, target, kind);
 	if (catch environment::save(mem, ctx.state_path, &state))
 	{
 		io::eprintfn("error: cannot write shared state %s", ctx.state_path);
 		return 1;
 	}
-	io::printfn("installed %s -> %s", name, target);
+	io::printfn("installed %s -> %s (%s)", name, target, kind);
 	return 0;
 }
 
@@ -324,7 +331,8 @@ fn int cmd_remove(Context* ctx, String name)
 		io::eprintfn("error: '%s' is not managed by temppath", name);
 		return 1;
 	}
-	if (catch e = symlink::remove_managed(ctx.root, name, target))
+	String kind = environment::get_kind(&state, name);
+	if (catch e = symlink::remove_managed(ctx.root, name, target, kind))
 	{
 		print_fault_detail(name, e);
 		return 1;
@@ -362,9 +370,10 @@ fn int cmd_list(Context* ctx)
 	{
 		String? target = environment::get_link(&state, name);
 		if (catch target) continue;
+		String kind = environment::get_kind(&state, name);
 		String p = platform::join(mem, ctx.root, name);
-		bool present = path::is_link((Path)p);
-		io::printfn("  %s -> %s%s", name, target, present ? "" : "  [missing link]");
+		bool present = kind == "hardlink" ? path::exists((Path)p) : path::is_link((Path)p);
+		io::printfn("  %s -> %s [%s]%s", name, target, kind, present ? "" : "  [missing]");
 	}
 	return 0;
 }
@@ -394,6 +403,7 @@ fn int cmd_status(Context* ctx)
 	io::printfn("status:         %s", state.active ? "active" : "deactivated");
 	io::printfn("generation:     %d", state.generation);
 	io::printfn("config:         %s", state.config_name.len > 0 ? state.config_name : "(none)");
+	io::printfn("hardlinks:      %s", state.allow_hardlinks ? "enabled (symlink fallback)" : "disabled (--no-hardlinks)");
 	io::printfn("managed links:  %d", state.links.len());
 	if (!state.active) io::printn("Run 'temppath init' to reactivate shell integration.");
 	return 0;
@@ -423,7 +433,8 @@ fn int cmd_clear(Context* ctx)
 	{
 		String? target = environment::get_link(&state, name);
 		if (catch target) continue;
-		if (catch e = symlink::remove_managed(ctx.root, name, target))
+		String kind = environment::get_kind(&state, name);
+		if (catch e = symlink::remove_managed(ctx.root, name, target, kind))
 		{
 			io::eprintfn("warning: %s: %s", name, e);
 			failed++;

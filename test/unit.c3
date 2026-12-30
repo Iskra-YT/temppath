@@ -78,18 +78,21 @@ fn void test_state_roundtrip() @test
 	state.active = true;
 	state.generation = 7;
 	state.config_name = "my \"config\"\nline";
-	environment::set_link(&state, "node", "/usr/bin/node");
-	environment::set_link(&state, "py", "/usr/bin/python3");
+	state.allow_hardlinks = false;
+	environment::set_link(&state, "node", "/usr/bin/node", "symlink");
+	environment::set_link(&state, "py", "/usr/bin/python3", "hardlink");
 
 	String text = environment::serialize(tmem, &state);
 	environment::State parsed = environment::new_state(tmem);
 	if (catch environment::parse_into(tmem, text, &parsed)) assert(false, "state JSON should parse");
 	assert(parsed.active, "active should roundtrip");
 	assert(parsed.generation == 7, "generation should roundtrip");
+	assert(parsed.allow_hardlinks == false, "allow_hardlinks should roundtrip");
 	assert(parsed.config_name == state.config_name, "escaped config name should roundtrip");
 	String? py = environment::get_link(&parsed, "py");
 	if (catch py) assert(false, "link should exist");
 	assert(py == "/usr/bin/python3", "link target should roundtrip");
+	assert(environment::get_kind(&parsed, "py") == "hardlink", "kind should roundtrip");
 	environment::remove_link(&parsed, "py");
 	@assert_catch(environment::get_link(&parsed, "py"), "removed link should be absent");
 }

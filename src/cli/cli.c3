@@ -12,17 +12,19 @@ fn void usage()
 		`temppath - shared temporary PATH manager
 
 Usage:
-  temppath init [file.json]         initialize shared environment (and optional config)
-  temppath install <program> [name] discover executable and create a symlink
-  temppath remove <name>            remove a managed symlink
-  temppath list                     list managed links and targets
-  temppath status                   show environment status
-  temppath clear                    deactivate and remove all managed links
-  temppath shell <shell>            print shell startup line (sh|bash|zsh|fish|powershell|cmd)
-  temppath --version                print version
-  temppath --help                   show this help
+  temppath init [--no-hardlinks] [file.json]         initialize shared environment (and optional config)
+  temppath install [--no-hardlinks] <program> [name] discover executable and create a managed link
+  temppath remove <name>                              remove a managed link
+  temppath list                                       list managed links and targets
+  temppath status                                     show environment status
+  temppath clear                                      deactivate and remove all managed links
+  temppath shell <shell>                              print shell startup line (sh|bash|zsh|fish|powershell|cmd)
+  temppath --version                                  print version
+  temppath --help                                     show this help
 
 TEMPPATH_DIR overrides the shared directory (default: /tmp/path or %TEMP%\path).
+Symlinks are preferred; if symlink creation is denied/unsupported, temppath falls back to hardlinks.
+Use --no-hardlinks to require symlinks only (no hardlink fallback).
 No permanent user or system PATH setting is modified.`);
 }
 
@@ -48,21 +50,70 @@ fn int run(String[] args)
 			io::printfn("temppath %s", VERSION);
 			return 0;
 		case "init":
-			if (args.len > 3)
+		{
+			String cfg = "";
+			for (int i = 2; i < args.len; i++)
 			{
-				io::eprintn("error: init takes at most one configuration file");
-				return 1;
+				if (args[i] == "--no-hardlinks")
+				{
+					ctx.no_hardlinks = true;
+				}
+				else if (args[i].len > 0 && args[i][0] == '-')
+				{
+					io::eprintfn("error: unknown option '%s'", args[i]);
+					return 1;
+				}
+				else if (cfg.len == 0)
+				{
+					cfg = args[i];
+				}
+				else
+				{
+					io::eprintn("error: init takes at most one configuration file");
+					return 1;
+				}
 			}
-			String cfg = args.len == 3 ? args[2] : "";
 			return core::cmd_init(&ctx, cfg);
+		}
 		case "install":
-			if (args.len < 3 || args.len > 4)
+		{
+			String program = "";
+			String name = "";
+			int positional = 0;
+			for (int i = 2; i < args.len; i++)
 			{
-				io::eprintn("error: usage: temppath install <program> [link_name]");
+				if (args[i] == "--no-hardlinks")
+				{
+					ctx.no_hardlinks = true;
+				}
+				else if (args[i].len > 0 && args[i][0] == '-')
+				{
+					io::eprintfn("error: unknown option '%s'", args[i]);
+					return 1;
+				}
+				else if (positional == 0)
+				{
+					program = args[i];
+					positional++;
+				}
+				else if (positional == 1)
+				{
+					name = args[i];
+					positional++;
+				}
+				else
+				{
+					io::eprintn("error: usage: temppath install [--no-hardlinks] <program> [link_name]");
+					return 1;
+				}
+			}
+			if (program.len == 0)
+			{
+				io::eprintn("error: usage: temppath install [--no-hardlinks] <program> [link_name]");
 				return 1;
 			}
-			String name = args.len == 4 ? args[3] : "";
-			return core::cmd_install(&ctx, args[2], name);
+			return core::cmd_install(&ctx, program, name);
+		}
 		case "remove":
 			if (args.len != 3)
 			{

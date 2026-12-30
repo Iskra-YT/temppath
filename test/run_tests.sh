@@ -65,10 +65,12 @@ check "init creates shared root and integration"
 # 3. Install / list / status
 out=$("$BIN" install sh)
 assert_contains "installed sh ->" "$out" "install sh"
+assert_contains "(symlink)" "$out" "install reports kind"
 out=$("$BIN" install ls my-ls)
 assert_contains "installed my-ls ->" "$out" "install with custom name"
 out=$("$BIN" list)
 assert_contains "  my-ls ->" "$out" "list my-ls"
+assert_contains "[symlink]" "$out" "list shows kind"
 assert_contains "  sh ->" "$out" "list sh"
 assert_symlink "$TEMPPATH_DIR/sh" "sh symlink"
 assert_symlink "$TEMPPATH_DIR/my-ls" "my-ls symlink"
@@ -161,6 +163,19 @@ count=$(printf '%s\n' "$out" | grep -c ' -> ' || true)
 [ "$count" -eq 8 ] || fail "concurrent installs lost entries (count=$count)"
 check "concurrent installs serialize safely"
 
-# 10. Cleanup and final state
+# 10. --no-hardlinks is recorded and respected
+cleanup_sandbox
+out=$("$BIN" init --no-hardlinks)
+assert_contains "generation: 1" "$out" "init with no-hardlinks"
+out=$("$BIN" status)
+assert_contains "disabled (--no-hardlinks)" "$out" "status shows hardlinks disabled"
+out=$("$BIN" install sh)
+assert_contains "(symlink)" "$out" "symlink still works when no-hardlinks"
+out=$("$BIN" init --no-hardlinks)
+out=$("$BIN" status)
+assert_contains "disabled (--no-hardlinks)" "$out" "flag persists on re-init"
+check "--no-hardlinks flag"
+
+# 11. Cleanup and final state
 "$BIN" clear >/dev/null
 printf '%s\n' "ALL $PASS TESTS PASSED"
