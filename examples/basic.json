@@ -1,0 +1,8 @@
+{
+  "name": "basic",
+  "links": {
+    "sh": "auto",
+    "cat": "auto",
+    "ls": "auto"
+  }
+}

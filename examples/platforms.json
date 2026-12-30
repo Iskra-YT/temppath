@@ -1,0 +1,28 @@
+{
+  "name": "cross-platform",
+  "links": {
+    "editor": {
+      "linux": "/usr/bin/vim",
+      "freebsd": "/usr/local/bin/vim",
+      "macos": "/usr/bin/vim",
+      "windows": "C:\\Windows\\System32\\notepad.exe",
+      "default": "auto"
+    },
+    "py": {
+      "linux": "auto",
+      "windows": "python"
+    }
+  },
+  "platforms": {
+    "linux": {
+      "links": {
+        "py": "/usr/bin/python3"
+      }
+    },
+    "windows": {
+      "links": {
+        "py": "python.exe"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "dev-tools",
+  "links": {
+    "node": "auto",
+    "npm": "auto",
+    "python": "auto",
+    "git": "auto"
+  }
+}

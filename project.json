@@ -1,0 +1,16 @@
+{
+	"langrev": "1",
+	"authors": [ "Szymon Izdebski" ],
+	"version": "0.1.0",
+	"sources": [ "src/**" ],
+	"test-sources": [ "test/**" ],
+	"output": "build",
+	"opt": "O1",
+	"safe": true,
+	"warnings": [ "no-unused" ],
+	"targets": {
+		"temppath": {
+			"type": "executable"
+		}
+	}
+}
