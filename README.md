@@ -1,6 +1,6 @@
 # temppath
 
-A lightweight, cross-platform **temporary PATH manager** written entirely in C3.1 (C3 compiler 0.8.7).
+A lightweight, cross-platform **temporary PATH manager** written entirely in C3.1 (tested with C3 compiler 0.8.4).
 It creates a shared directory of executable symlinks that all terminal sessions can see, without
 running a background daemon and without permanently modifying your user or system `PATH`.
 
@@ -41,7 +41,7 @@ line (or start a new shell) if you want your current shell to drop the empty `<r
 
 ## Build
 
-Requires the C3 compiler (`c3c` 0.8.7 or newer):
+Requires the C3 compiler (`c3c` 0.8.4 or newer):
 
 ```sh
 c3c build              # builds build/temppath
@@ -57,8 +57,10 @@ done
 ```
 
 On Windows, symlink creation works without administrator rights if **Developer Mode** is enabled
-(or if the account holds `SeCreateSymbolicLinkPrivilege`). Otherwise `install` reports a clear
-permission error instead of failing obscurely.
+(or if the account holds `SeCreateSymbolicLinkPrivilege`). Otherwise, for regular-file targets,
+`install` falls back to a hardlink (disable with `--no-hardlinks`) and validates its file identity
+on removal; when no fallback is possible it reports a clear permission error instead of failing
+obscurely.
 
 ---
 
@@ -142,22 +144,27 @@ that attempt). See `examples/*.json`.
 | --- | --- |
 | bash / zsh / sh | `eval "$(temppath shell bash)"` (or paste the printed `[ -f '...' ] && . '...'` line) |
 | fish | `eval (temppath shell fish)` (or paste the printed `test -f '...'; and source '...'` line) |
-| PowerShell | `temppath shell powershell` (paste into your `$PROFILE`) |
+| PowerShell | `temppath shell powershell` (paste into your `$PROFILE`; uses `Invoke-Expression`) |
 | cmd.exe | `temppath shell cmd` (call from your startup script) |
 
 Alternatively, source one of the static helpers in `shell/` from your startup file:
 `shell/temppath.sh`, `shell/temppath.fish`, `shell/temppath.ps1`, `shell/temppath.cmd`.
 They look up `<root>/.temppath/integration.*` using `TEMPPATH_DIR` and do nothing after `clear`.
+For the PowerShell helper, use `Invoke-Expression (Get-Content -Raw -LiteralPath '...shell\temppath.ps1')`
+instead of dot-sourcing so `AllSigned` execution policy does not block it.
 
-All integration scripts are idempotent: they avoid adding `<root>` to `PATH` twice.
+All integration scripts are idempotent: they avoid adding `<root>` to `PATH` twice. The PowerShell
+snippet and helper use `Invoke-Expression` to load the generated script even when the machine's
+execution policy is `AllSigned`.
 
 ---
 
 ## Safety
 
 - Never overwrites an existing file or symlink; conflicting `init`/`install` fails with a clear error.
-- Cleanup only removes entries that are symlinks whose `readlink` target matches `state.json`.
-  Regular files and unmanaged symlinks are left untouched.
+- Cleanup only removes entries that are symlinks whose `readlink` target matches `state.json`,
+  or hardlinks whose file identity (device/inode or volume/file index) matches `state.json`.
+  Regular files and unmanaged links are left untouched.
 - Link names are validated to be plain basenames before any path is constructed.
 - State and integration files are written via atomic temp-file replacement under the shared lock.
 - Failures (permission denied, invalid JSON, missing executable, lock failure) return non-zero

@@ -18,7 +18,7 @@ fn String? link_path(Allocator allocator, String root, String name)
 fn String? read_target(Allocator allocator, String root, String name)
 {
 	String p = link_path(allocator, root, name)!;
-	String? target = path::readlink(allocator, (Path)p);
+	String? target = platform::read_link(allocator, p);
 	if (catch e = target)
 	{
 		if (e == io::FILE_NOT_VALID) return err::NOT_A_SYMLINK~;
@@ -35,7 +35,7 @@ fn String? create(String root, String name, String target, bool allow_hardlinks)
 	String p = link_path(tmem, root, name)!;
 	if (path::exists((Path)p) || path::is_link((Path)p)) return err::ALREADY_EXISTS~;
 
-	if (catch e = path::symlink(target, (Path)p))
+	if (catch e = platform::make_symlink(target, p))
 	{
 		if (e == io::ALREADY_EXISTS) return err::ALREADY_EXISTS~;
 		bool symlink_denied = e == io::NO_PERMISSION || e == io::UNSUPPORTED_OPERATION;
@@ -77,7 +77,7 @@ fn void? remove_managed(String root, String name, String expected_target, String
 		if (path::exists((Path)p)) return err::NOT_A_SYMLINK~;
 		return err::NOT_FOUND~;
 	}
-	String? actual = path::readlink(tmem, (Path)p);
+	String? actual = platform::read_link(tmem, p);
 	if (catch e = actual)
 	{
 		if (e == io::FILE_NOT_FOUND) return err::NOT_FOUND~;

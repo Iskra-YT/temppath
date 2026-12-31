@@ -91,48 +91,58 @@ fn String[] sorted_keys(Allocator allocator, environment::State* state)
 	return keys.entries[:keys.size];
 }
 
-fn void print_fault_detail(String name, fault f)
+fn String fault_detail(String name, fault f)
 {
 	if (f == err::SYMLINK_PERMISSION)
 	{
 		$if env::WIN32:
-			io::eprintfn("error: %s: symlink creation denied; enable Developer Mode or run with SeCreateSymbolicLinkPrivilege", name);
+			return string::format(mem, "%s: symlink creation denied; enable Developer Mode or run with SeCreateSymbolicLinkPrivilege", name);
 		$else
-			io::eprintfn("error: %s: permission denied creating symlink", name);
+			return string::format(mem, "%s: permission denied creating symlink", name);
 		$endif
 	}
-	else if (f == err::ALREADY_EXISTS)
+	if (f == err::ALREADY_EXISTS)
 	{
-		io::eprintfn("error: %s: an entry already exists at that path (not overwritten)", name);
+		return string::format(mem, "%s: an entry already exists at that path (not overwritten)", name);
 	}
-	else if (f == err::NOT_A_SYMLINK || f == err::TARGET_MISMATCH)
+	if (f == err::NOT_A_SYMLINK || f == err::TARGET_MISMATCH)
 	{
-		io::eprintfn("error: %s: entry is not a temppath-managed symlink; refusing to touch it", name);
+		return string::format(mem, "%s: entry is not a temppath-managed link; refusing to touch it", name);
 	}
-	else if (f == err::EXEC_NOT_FOUND)
+	if (f == err::EXEC_NOT_FOUND)
 	{
-		io::eprintfn("error: %s: executable not found in PATH or not executable", name);
+		return string::format(mem, "%s: executable not found in PATH or not executable", name);
 	}
-	else if (f == err::INVALID_NAME)
+	if (f == err::INVALID_NAME)
 	{
-		io::eprintfn("error: %s: invalid link name", name);
+		return string::format(mem, "%s: invalid link name", name);
 	}
-	else if (f == err::INVALID_CONFIG)
+	if (f == err::INVALID_CONFIG)
 	{
-		io::eprintfn("error: %s: invalid JSON configuration", name);
+		return string::format(mem, "%s: invalid JSON configuration", name);
 	}
-	else if (f == err::NOT_INITIALIZED)
+	if (f == err::NOT_INITIALIZED)
 	{
-		io::eprintfn("error: %s: temporary environment is not initialized; run 'temppath init' first", name);
+		return string::format(mem, "%s: temporary environment is not initialized; run 'temppath init' first", name);
 	}
-	else if (f == err::NOT_FOUND)
+	if (f == err::NOT_FOUND)
 	{
-		io::eprintfn("error: %s: no such file or managed link", name);
+		return string::format(mem, "%s: no such file or managed link", name);
 	}
-	else
+	if (f == err::LOCK_FAILED)
 	{
-		io::eprintfn("error: %s: %s", name, f);
+		return string::format(mem, "%s: cannot acquire shared lock", name);
 	}
+	if (f == err::IO_ERROR)
+	{
+		return string::format(mem, "%s: filesystem operation failed", name);
+	}
+	return string::format(mem, "%s: %s", name, f);
+}
+
+fn void print_fault_detail(String name, fault f)
+{
+	io::eprintfn("error: %s", fault_detail(name, f));
 }
 
 fn int cmd_init(Context* ctx, String config_file)
@@ -436,7 +446,7 @@ fn int cmd_clear(Context* ctx)
 		String kind = environment::get_kind(&state, name);
 		if (catch e = symlink::remove_managed(ctx.root, name, target, kind))
 		{
-			io::eprintfn("warning: %s: %s", name, e);
+			io::eprintfn("warning: %s", fault_detail(name, e));
 			failed++;
 			continue;
 		}

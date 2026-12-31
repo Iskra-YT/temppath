@@ -92,7 +92,7 @@ fn String default_root(Allocator allocator) @feat(WIN32) => @pool()
 	if (try temp)
 	{
 		String t = (String)temp;
-		while (t.len > 1 && (t[^1] == '\\' || t[^1] == '/')) t = t[..t.len - 1];
+		while (t.len > 1 && (t[^1] == '\\' || t[^1] == '/')) t = t[:t.len - 1];
 		return t.concat(allocator, "\\path");
 	}
 	return "C:\\Windows\\Temp\\path".copy(allocator);
@@ -180,8 +180,8 @@ fn bool has_separator(String p)
 fn bool same_dir(String a, String b)
 {
 	// Trim trailing separators for a simple normalized comparison.
-	while (a.len > 1 && is_separator_char(a[^1])) a = a[..a.len - 1];
-	while (b.len > 1 && is_separator_char(b[^1])) b = b[..b.len - 1];
+	while (a.len > 1 && is_separator_char(a[^1])) a = a[:a.len - 1];
+	while (b.len > 1 && is_separator_char(b[^1])) b = b[:b.len - 1];
 	$if env::WIN32:
 		return a.compare_to_ignore_case(b) == 0;
 	$else
@@ -191,7 +191,11 @@ fn bool same_dir(String a, String b)
 
 fn bool is_separator_char(char c)
 {
-	return c == '/' || (c == '\\' && env::WIN32);
+	$if env::WIN32:
+		return c == '/' || c == '\\';
+	$else
+		return c == '/';
+	$endif
 }
 
 // Look up a program in PATH (or validate an explicit path). Never returns a

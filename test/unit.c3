@@ -116,6 +116,7 @@ fn void test_shell_scripts() @test
 
 	String cmd = shell::cmd_script(tmem, root, true, 3);
 	assert(cmd.contains("%PATH%") && !cmd.contains("@ROOT@"), "cmd script should be rendered");
+	assert(cmd.contains("FINDSTR /I /C:"), "cmd script should avoid duplicate PATH entries");
 }
 
 fn void test_targets_equal() @test

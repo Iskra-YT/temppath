@@ -40,11 +40,11 @@ fn String select_value(Object* obj, String platform_name)
 
 fn void add_or_replace(Allocator allocator, Config* cfg, String name, String value)
 {
-	foreach (spec : cfg.links)
+	foreach (i, spec : cfg.links)
 	{
 		if (spec.name == name)
 		{
-			spec.value = value.copy(allocator);
+			cfg.links[i].value = value.copy(allocator);
 			return;
 		}
 	}
